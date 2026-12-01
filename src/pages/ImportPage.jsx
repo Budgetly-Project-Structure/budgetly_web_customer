@@ -45,10 +45,6 @@ import { formatAmount, formatCurrency, formatDate, formatDateTime, maskAccount }
 import { validateStatementFile } from "../lib/importValidation";
 import { uploadStatement } from "../lib/uploads";
 
-// The account picker's default: let the import tell checking from credit card by
-// reading the file (SCRUM-135). Picking an account instead always wins.
-const AUTO_DETECT = "auto";
-
 /**
  * How each import status looks in the history list.
  * Every status has a label and an icon, not just a color, so it stays
@@ -290,9 +286,11 @@ export default function ImportPage() {
     deleteStatement,
   } = useFinance();
 
-  // Which bank account the next upload is for. "auto" (the default) lets the import
-  // work out checking vs credit card from the file itself (SCRUM-135).
-  const [accountId, setAccountId] = useState(AUTO_DETECT);
+  // Which bank account the next upload is for. The user always picks one: until they
+  // change it, the first account in the list is used. If the chosen account is removed,
+  // the first one is used again.
+  const [pickedAccountId, setPickedAccountId] = useState(null);
+  const accountId = accounts.some((a) => a.id === pickedAccountId) ? pickedAccountId : (accounts[0]?.id ?? null);
 
   // True while a file is being dragged over the drop zone (highlights it).
   const [dragging, setDragging] = useState(false);
@@ -341,8 +339,7 @@ export default function ImportPage() {
     // Temporary local id for this history row (not the Firestore doc id)
     const id = `stmt-${crypto.randomUUID()}`;
 
-    // null = not picked: the import detects it and fills it in
-    const pickedId = accountId === AUTO_DETECT ? null : accountId;
+    const pickedId = accountId;
     addStatement({
       id,
       fileName: file.name,
@@ -402,8 +399,7 @@ export default function ImportPage() {
               Account numbers are always masked (e.g. ••4821), never shown in full. */}
           <label className="flex flex-col sm:flex-row sm:items-center gap-2 text-sm">
             <span className="text-textMuted">Which account is this statement for?</span>
-            <select value={accountId} onChange={(e) => setAccountId(e.target.value)} className={inputStyles}>
-              <option value={AUTO_DETECT}>Detect from the file</option>
+            <select value={accountId ?? ""} onChange={(e) => setPickedAccountId(e.target.value)} className={inputStyles}>
               {accounts.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name} {maskAccount(a.last4)}
